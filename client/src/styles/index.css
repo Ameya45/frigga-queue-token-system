@@ -878,6 +878,28 @@ textarea {
   font-weight: 700;
 }
 
+.queue-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.badge-open {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.badge-closed {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.field-hint {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
 .queue-link-row {
   display: flex;
   align-items: center;
@@ -941,12 +963,44 @@ textarea {
 .waiting-item {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 0.65rem;
   padding: 0.45rem 0.65rem;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   font-size: 0.9rem;
+}
+
+.waiting-item-info {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.waiting-meta {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.input-sm,
+.select-sm {
+  width: auto;
+  padding: 0.32rem 0.55rem;
+  font-size: 0.84rem;
+}
+
+.stats-grid-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .waiting-number {
@@ -1004,6 +1058,7 @@ textarea {
 
 @media (max-width: 720px) {
   .stats-grid,
+  .stats-grid-5,
   .public-stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

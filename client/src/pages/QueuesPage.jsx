@@ -5,9 +5,9 @@ import {
   ExternalLink,
   Loader2,
   Plus,
+  RotateCcw,
   SkipForward,
   StepForward,
-  Trash2,
 } from 'lucide-react';
 import { queueApi } from '../api/client';
 
@@ -16,7 +16,25 @@ function slugify(value) {
     .toLowerCase()
     .trim()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+}
+
+function getTodayKolkataDate() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+function formatDuration(seconds) {
+  if (seconds === null || seconds === undefined) return '—';
+  if (seconds < 60) return `${seconds}s`;
+  const mins = Math.floor(seconds / 60);
+  const rem = seconds % 60;
+  return rem > 0 ? `${mins}m ${rem}s` : `${mins}m`;
 }
 
 export function QueuesPage() {
@@ -30,13 +48,23 @@ export function QueuesPage() {
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState('');
 
-  const [busySlug, setBusySlug] = useState('');
+  const [busyKey, setBusyKey] = useState('');
   const [copiedSlug, setCopiedSlug] = useState('');
+
+  const [selectedSlug, setSelectedSlug] = useState('');
+  const [selectedDate, setSelectedDate] = useState(getTodayKolkataDate);
+  const [stats, setStats] = useState(null);
+  const [statsError, setStatsError] = useState('');
 
   const fetchQueues = useCallback(async () => {
     try {
       const data = await queueApi.listQueues();
-      setQueues(data.queues || []);
+      const list = data.queues || [];
+      setQueues(list);
+      setSelectedSlug((prev) => {
+        if (prev && list.some((q) => q.slug === prev)) return prev;
+        return list[0]?.slug || '';
+      });
       setError('');
     } catch (err) {
       setError(err.message || 'Failed to load queues');
@@ -45,11 +73,35 @@ export function QueuesPage() {
     }
   }, []);
 
+  const fetchStats = useCallback(async (queueSlug, date) => {
+    if (!queueSlug) {
+      setStats(null);
+      return;
+    }
+    try {
+      const data = await queueApi.getStats(queueSlug, date);
+      setStats(data);
+      setStatsError('');
+    } catch (err) {
+      setStatsError(err.message || 'Failed to load stats');
+    }
+  }, []);
+
   useEffect(() => {
     fetchQueues();
     const timer = setInterval(fetchQueues, 5000);
     return () => clearInterval(timer);
   }, [fetchQueues]);
+
+  useEffect(() => {
+    if (!selectedSlug) {
+      setStats(null);
+      return;
+    }
+    fetchStats(selectedSlug, selectedDate);
+    const timer = setInterval(() => fetchStats(selectedSlug, selectedDate), 5000);
+    return () => clearInterval(timer);
+  }, [selectedSlug, selectedDate, fetchStats]);
 
   const handleNameChange = (value) => {
     setName(value);
@@ -61,17 +113,26 @@ export function QueuesPage() {
   const handleCreate = async (e) => {
     e.preventDefault();
     setFormError('');
-    if (!name.trim() || !slug.trim()) {
+    const cleanName = name.trim();
+    const cleanSlug = slug.trim().toLowerCase();
+    if (!cleanName || !cleanSlug) {
       setFormError('Queue name and slug are required');
+      return;
+    }
+    if (!/^[a-z0-9-]{3,40}$/.test(cleanSlug)) {
+      setFormError('Slug must be 3–40 characters using lowercase letters, numbers, and hyphens');
       return;
     }
 
     setCreating(true);
     try {
-      await queueApi.createQueue({ name: name.trim(), slug: slug.trim() });
+      const data = await queueApi.createQueue({ name: cleanName, slug: cleanSlug });
       setName('');
       setSlug('');
       setSlugEdited(false);
+      if (data?.queue?.slug) {
+        setSelectedSlug(data.queue.slug);
+      }
       await fetchQueues();
     } catch (err) {
       setFormError(err.message || 'Failed to create queue');
@@ -80,16 +141,19 @@ export function QueuesPage() {
     }
   };
 
-  const runAction = async (queueSlug, action) => {
-    setBusySlug(queueSlug);
+  const runAction = async (key, action) => {
+    setBusyKey(key);
     setError('');
     try {
-      await action(queueSlug);
+      await action();
       await fetchQueues();
+      if (selectedSlug) {
+        await fetchStats(selectedSlug, selectedDate);
+      }
     } catch (err) {
       setError(err.message || 'Action failed');
     } finally {
-      setBusySlug('');
+      setBusyKey('');
     }
   };
 
@@ -104,11 +168,76 @@ export function QueuesPage() {
     }
   };
 
+  const todayDate = getTodayKolkataDate();
+
   return (
     <main className="container">
       <div className="page-header">
         <h1 className="page-title">Your Queues</h1>
       </div>
+
+      {queues.length > 0 && (
+        <section className="card summary-card">
+          <div className="summary-top">
+            <h2 className="summary-title">
+              {selectedDate === todayDate ? 'Today' : `Summary (${selectedDate})`}
+            </h2>
+            <div className="summary-controls">
+              {queues.length > 1 && (
+                <select
+                  aria-label="Select queue for summary"
+                  className="select select-sm"
+                  value={selectedSlug}
+                  onChange={(e) => setSelectedSlug(e.target.value)}
+                >
+                  {queues.map((q) => (
+                    <option key={q.slug} value={q.slug}>
+                      {q.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <input
+                aria-label="Summary date"
+                type="date"
+                className="input input-sm"
+                value={selectedDate}
+                max={todayDate}
+                onChange={(e) => setSelectedDate(e.target.value || todayDate)}
+              />
+            </div>
+          </div>
+
+          {statsError ? (
+            <div className="alert alert-error">{statsError}</div>
+          ) : (
+            <div className="stats-grid stats-grid-5">
+              <div className="stat-box">
+                <span className="stat-label">Total</span>
+                <span className="stat-value">{stats ? stats.total : '—'}</span>
+              </div>
+              <div className="stat-box">
+                <span className="stat-label">Done</span>
+                <span className="stat-value">{stats ? stats.done : '—'}</span>
+              </div>
+              <div className="stat-box">
+                <span className="stat-label">Skipped</span>
+                <span className="stat-value">{stats ? stats.skipped : '—'}</span>
+              </div>
+              <div className="stat-box">
+                <span className="stat-label">Waiting</span>
+                <span className="stat-value">{stats ? stats.waiting : '—'}</span>
+              </div>
+              <div className="stat-box">
+                <span className="stat-label">Avg Serve</span>
+                <span className="stat-value">
+                  {stats ? formatDuration(stats.averageServingSeconds) : '—'}
+                </span>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       <section className="card queue-create-card">
         <h2 className="section-title">Create a Queue</h2>
@@ -141,8 +270,14 @@ export function QueuesPage() {
                   setSlug(e.target.value);
                 }}
                 placeholder="e.g. front-desk"
+                minLength={3}
+                maxLength={40}
+                pattern="[a-z0-9-]{3,40}"
                 required
               />
+              <small className="field-hint">
+                3–40 characters: lowercase letters, numbers, and hyphens only.
+              </small>
             </div>
           </div>
 
@@ -168,23 +303,31 @@ export function QueuesPage() {
         </div>
       ) : queues.length === 0 ? (
         <div className="state-box">
-          <h3>No open queues</h3>
-          <p>Create a queue above to share a public check-in link with your customers.</p>
+          <h3>No queues yet</h3>
+          <p>Create a queue above to share a public check-in link with your patients.</p>
         </div>
       ) : (
         <div className="queue-list">
           {queues.map((queue) => {
             const publicPath = `/q/${queue.slug}`;
             const publicUrl = `${window.location.origin}${publicPath}`;
-            const isBusy = busySlug === queue.slug;
+            const isQueueBusy = busyKey.startsWith(`${queue.slug}:`);
             const waitingList = queue.waitingList || [];
-            const canDone = Boolean(queue.serving) || (queue.skippedCount || 0) > 0;
+            const skippedList = queue.skippedList || [];
+            const hasWaiting = waitingList.length > 0;
+            const hasServing = Boolean(queue.serving);
+            const isOpen = queue.isOpen !== false;
 
             return (
               <section key={queue.id || queue.slug} className="card queue-card">
                 <div className="queue-card-header">
                   <div>
-                    <h2 className="queue-card-title">{queue.name}</h2>
+                    <div className="queue-title-row">
+                      <h2 className="queue-card-title">{queue.name}</h2>
+                      <span className={`badge ${isOpen ? 'badge-open' : 'badge-closed'}`}>
+                        {isOpen ? 'Open' : 'Closed'}
+                      </span>
+                    </div>
                     <div className="queue-link-row">
                       <a href={publicPath} target="_blank" rel="noreferrer" className="queue-public-link">
                         <span>{publicUrl}</span>
@@ -204,12 +347,14 @@ export function QueuesPage() {
 
                   <button
                     type="button"
-                    className="btn btn-ghost btn-sm btn-danger-text"
-                    disabled={isBusy}
-                    onClick={() => runAction(queue.slug, queueApi.closeQueue)}
+                    className="btn btn-secondary btn-sm"
+                    disabled={isQueueBusy}
+                    title="Open / Close for today"
+                    onClick={() =>
+                      runAction(`${queue.slug}:toggle`, () => queueApi.toggleQueue(queue.slug))
+                    }
                   >
-                    <Trash2 size={14} />
-                    <span>Close</span>
+                    <span>{isOpen ? 'Close for today' : 'Open for today'}</span>
                   </button>
                 </div>
 
@@ -217,7 +362,9 @@ export function QueuesPage() {
                   <div className="stat-box queue-serving-box">
                     <span className="stat-label">Now Serving</span>
                     <span className="stat-value">
-                      {queue.serving ? `#${queue.serving.number} (${queue.serving.customerName})` : 'None'}
+                      {queue.serving
+                        ? `#${queue.serving.number} — ${queue.serving.firstName} ${queue.serving.lastName} (${queue.serving.age}, ${queue.serving.phone})`
+                        : 'None'}
                     </span>
                   </div>
 
@@ -225,8 +372,10 @@ export function QueuesPage() {
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
-                      disabled={isBusy}
-                      onClick={() => runAction(queue.slug, queueApi.nextTicket)}
+                      disabled={isQueueBusy || !isOpen || !hasWaiting}
+                      onClick={() =>
+                        runAction(`${queue.slug}:next`, () => queueApi.nextTicket(queue.slug))
+                      }
                     >
                       <StepForward size={15} />
                       <span>Next</span>
@@ -234,8 +383,10 @@ export function QueuesPage() {
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
-                      disabled={isBusy || !queue.serving}
-                      onClick={() => runAction(queue.slug, queueApi.skipTicket)}
+                      disabled={isQueueBusy || !isOpen || !hasServing}
+                      onClick={() =>
+                        runAction(`${queue.slug}:skip`, () => queueApi.skipTicket(queue.slug))
+                      }
                     >
                       <SkipForward size={15} />
                       <span>Skip</span>
@@ -243,8 +394,10 @@ export function QueuesPage() {
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
-                      disabled={isBusy || !canDone}
-                      onClick={() => runAction(queue.slug, queueApi.doneTicket)}
+                      disabled={isQueueBusy || !isOpen || hasWaiting || !hasServing}
+                      onClick={() =>
+                        runAction(`${queue.slug}:done`, () => queueApi.doneTicket(queue.slug))
+                      }
                     >
                       <Check size={15} />
                       <span>Done</span>
@@ -257,13 +410,58 @@ export function QueuesPage() {
                     <span className="stat-label">Waiting List ({waitingList.length})</span>
                   </div>
                   {waitingList.length === 0 ? (
-                    <p className="waiting-empty">No customers waiting.</p>
+                    <p className="waiting-empty">No patients waiting.</p>
                   ) : (
                     <ul className="waiting-list">
                       {waitingList.map((ticket) => (
                         <li key={ticket.id || ticket.number} className="waiting-item">
-                          <span className="waiting-number">#{ticket.number}</span>
-                          <span className="waiting-name">{ticket.customerName}</span>
+                          <div className="waiting-item-info">
+                            <span className="waiting-number">#{ticket.number}</span>
+                            <span className="waiting-name">
+                              {ticket.firstName} {ticket.lastName}
+                            </span>
+                            <span className="waiting-meta">
+                              Age {ticket.age} · {ticket.phone}
+                            </span>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="waiting-section">
+                  <div className="waiting-header">
+                    <span className="stat-label">Skipped ({skippedList.length})</span>
+                  </div>
+                  {skippedList.length === 0 ? (
+                    <p className="waiting-empty">No skipped tickets.</p>
+                  ) : (
+                    <ul className="waiting-list">
+                      {skippedList.map((ticket) => (
+                        <li key={ticket.id || ticket.number} className="waiting-item waiting-item-row">
+                          <div className="waiting-item-info">
+                            <span className="waiting-number">#{ticket.number}</span>
+                            <span className="waiting-name">
+                              {ticket.firstName} {ticket.lastName}
+                            </span>
+                            <span className="waiting-meta">
+                              Age {ticket.age} · {ticket.phone}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            disabled={isQueueBusy || !isOpen}
+                            onClick={() =>
+                              runAction(`${queue.slug}:recall:${ticket.number}`, () =>
+                                queueApi.recallTicket(queue.slug, ticket.number)
+                              )
+                            }
+                          >
+                            <RotateCcw size={13} />
+                            <span>Recall</span>
+                          </button>
                         </li>
                       ))}
                     </ul>

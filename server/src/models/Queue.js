@@ -19,10 +19,10 @@ const queueSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
-    },
-    lastIssued: {
-      type: Number,
-      default: 0,
+      match: [
+        /^[a-z0-9-]{3,40}$/,
+        'Slug must be 3-40 characters using lowercase letters, numbers, and hyphens',
+      ],
     },
     isOpen: {
       type: Boolean,
@@ -41,7 +41,6 @@ queueSchema.methods.toSafeObject = function toSafeObject() {
     id: this._id.toString(),
     name: this.name,
     slug: this.slug,
-    lastIssued: this.lastIssued,
     isOpen: this.isOpen,
     createdAt: this.createdAt,
     updatedAt: this.updatedAt,

@@ -9,6 +9,9 @@ export function errorHandler(err, _req, res, _next) {
 
   if (err.code === 11000) {
     const field = Object.keys(err.keyValue || {})[0] || 'field';
+    if (field === 'slug') {
+      return res.status(409).json({ message: 'A queue with that slug already exists' });
+    }
     return res.status(409).json({ message: `An account with that ${field} already exists` });
   }
 

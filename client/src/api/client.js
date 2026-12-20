@@ -47,18 +47,26 @@ export const authApi = {
 export const queueApi = {
   listQueues: () => request('/queue/queues'),
   createQueue: (payload) => request('/queue/queues', { method: 'POST', body: payload }),
-  closeQueue: (slug) => request(`/queue/queues/${encodeURIComponent(slug)}`, { method: 'DELETE' }),
+  toggleQueue: (slug) => request(`/queue/queues/${encodeURIComponent(slug)}/toggle`, { method: 'PATCH' }),
+  getStats: (slug, date) => {
+    const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+    return request(`/queue/queues/${encodeURIComponent(slug)}/stats${qs}`);
+  },
   nextTicket: (slug) => request(`/queue/queues/${encodeURIComponent(slug)}/next`, { method: 'PATCH' }),
   skipTicket: (slug) => request(`/queue/queues/${encodeURIComponent(slug)}/skip`, { method: 'PATCH' }),
   doneTicket: (slug) => request(`/queue/queues/${encodeURIComponent(slug)}/done`, { method: 'PATCH' }),
+  recallTicket: (slug, number) =>
+    request(`/queue/queues/${encodeURIComponent(slug)}/tickets/${encodeURIComponent(number)}/recall`, {
+      method: 'PATCH',
+    }),
   getPublicStatus: (slug, number) => {
     const qs = number !== undefined && number !== null ? `?number=${encodeURIComponent(number)}` : '';
     return request(`/queue/queue/${encodeURIComponent(slug)}${qs}`);
   },
-  takeTicket: (slug, customerName) =>
+  takeTicket: (slug, payload) =>
     request(`/queue/queue/${encodeURIComponent(slug)}/ticket`, {
       method: 'POST',
-      body: { customerName },
+      body: payload,
     }),
 };
 
