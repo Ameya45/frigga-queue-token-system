@@ -153,10 +153,10 @@ export function PublicQueuePage() {
 
   if (loading && !status) {
     return (
-      <div className="auth-wrapper">
-        <div className="state-box">
-          <Loader2 size={28} className="spinner" />
-          <p>Loading queue...</p>
+      <div className="ticket-page-wrapper">
+        <div className="ticket-sheet" style={{ padding: '2rem', textAlign: 'center' }}>
+          <Loader2 size={26} className="spinner" />
+          <p style={{ margin: '0.6rem 0 0', color: 'var(--text-muted)' }}>Loading queue...</p>
         </div>
       </div>
     );
@@ -164,10 +164,10 @@ export function PublicQueuePage() {
 
   if (error && !status) {
     return (
-      <div className="auth-wrapper">
-        <div className="card auth-card" style={{ textAlign: 'center' }}>
-          <AlertCircle size={32} style={{ color: 'var(--danger)' }} />
-          <h1 className="auth-title" style={{ marginTop: '0.5rem' }}>
+      <div className="ticket-page-wrapper">
+        <div className="ticket-sheet" style={{ padding: '1.75rem 1.25rem', textAlign: 'center' }}>
+          <AlertCircle size={30} style={{ color: 'var(--danger)' }} />
+          <h1 className="ticket-clinic-name" style={{ marginTop: '0.5rem' }}>
             Queue unavailable
           </h1>
           <p className="auth-subtitle">{error}</p>
@@ -178,110 +178,101 @@ export function PublicQueuePage() {
 
   if (status?.isOpen === false) {
     return (
-      <div className="auth-wrapper">
-        <div className="card public-queue-card">
-          <div className="auth-brand">
-            <span className="brand-wordmark">
+      <div className="ticket-page-wrapper">
+        <main className="ticket-sheet">
+          <header className="ticket-header">
+            <div className="ticket-clinic-mark">
               docket<span className="brand-dot">.</span>
-            </span>
-          </div>
+            </div>
+            <h1 className="ticket-clinic-name">{status.name}</h1>
+          </header>
 
-          <div className="auth-header">
-            <h1 className="auth-title">{status.name}</h1>
-            <p className="auth-subtitle">Live queue status (updates every 5 seconds)</p>
+          <div className="ticket-form-body">
+            <div className="alert alert-error">The queue is closed</div>
           </div>
-
-          <div className="alert alert-error">The queue is closed</div>
-        </div>
+        </main>
       </div>
     );
   }
 
   const nowServingText =
-    status?.serving !== null && status?.serving !== undefined ? `#${status.serving}` : 'None';
+    status?.serving !== null && status?.serving !== undefined ? `#${status.serving}` : '—';
   const peopleAhead =
     myToken && typeof status?.ahead === 'number' ? status.ahead : status?.waiting ?? 0;
+  const aheadLabel = myToken
+    ? `${peopleAhead} ${peopleAhead === 1 ? 'person' : 'people'} ahead of you`
+    : `${peopleAhead} ${peopleAhead === 1 ? 'person' : 'people'} waiting`;
 
   return (
-    <div className="auth-wrapper">
-      <div className="card public-queue-card">
-        <div className="auth-brand">
-          <span className="brand-wordmark">
+    <div className="ticket-page-wrapper">
+      <main className="ticket-sheet">
+        <header className="ticket-header">
+          <div className="ticket-clinic-mark">
             docket<span className="brand-dot">.</span>
-          </span>
-        </div>
-
-        <div className="auth-header">
-          <h1 className="auth-title">{status?.name}</h1>
-          <p className="auth-subtitle">Live queue status (updates every 5 seconds)</p>
-        </div>
-
-        <div className="public-stats-grid">
-          <div className="stat-box">
-            <span className="stat-label">Now serving</span>
-            <span className="stat-value">{nowServingText}</span>
           </div>
+          <h1 className="ticket-clinic-name">{status?.name}</h1>
+        </header>
 
-          <div className="stat-box">
-            <span className="stat-label">{myToken ? 'People ahead of you' : 'Waiting'}</span>
-            <span className="stat-value">{peopleAhead}</span>
-          </div>
-        </div>
+        <section className="board-section" aria-live="polite">
+          <div className="board-label">Now serving</div>
+          <div className="board-number">{nowServingText}</div>
+          <p className="board-ahead-line">{aheadLabel}</p>
+        </section>
+
+        <hr className="ticket-tear-line" />
 
         {myToken ? (
-          <div className="token-card">
-            <div className="token-label">Your token number</div>
-            <div className="token-number">#{myToken.number}</div>
-            <div className="token-name">{myToken.firstName}</div>
+          <section className="ticket-stub">
+            <div className="ticket-stub-kicker">Your token</div>
+            <div className="ticket-stub-number">#{myToken.number}</div>
+            <div className="ticket-stub-name">{myToken.firstName}</div>
 
             {status?.ticketStatus === 'serving' && (
-              <div className="alert alert-success" style={{ marginTop: '0.75rem' }}>
+              <div className="ticket-stub-status is-serving">
                 It&apos;s your turn! You are now being served.
               </div>
             )}
             {status?.ticketStatus === 'done' && (
-              <div className="alert alert-success" style={{ marginTop: '0.75rem' }}>
+              <div className="ticket-stub-status is-done">
                 Thank you, your visit is complete.
               </div>
             )}
             {status?.ticketStatus === 'skipped' && (
-              <div className="alert alert-error" style={{ marginTop: '0.75rem' }}>
+              <div className="ticket-stub-status is-skipped">
                 You were skipped. Please speak to the clinic staff.
               </div>
             )}
-          </div>
+          </section>
         ) : (
-          <form className="form-stack" onSubmit={handleJoin}>
+          <form className="ticket-form-body form-stack" onSubmit={handleJoin}>
             {submitError && <div className="alert alert-error">{submitError}</div>}
 
-            <div className="form-row">
-              <div className="field">
-                <label htmlFor="patient-first-name">First name</label>
-                <input
-                  id="patient-first-name"
-                  type="text"
-                  className="input"
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  placeholder="First name"
-                  maxLength={50}
-                  required
-                />
-              </div>
+            <div className="field">
+              <label htmlFor="patient-first-name">First name</label>
+              <input
+                id="patient-first-name"
+                type="text"
+                className="input"
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+                placeholder="First name"
+                maxLength={50}
+                required
+              />
+            </div>
 
-              <div className="field">
-                <label htmlFor="patient-last-name">Last name</label>
-                <input
-                  id="patient-last-name"
-                  type="text"
-                  className="input"
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                  placeholder="Last name"
-                  maxLength={50}
-                  required
-                />
-              </div>
+            <div className="field">
+              <label htmlFor="patient-last-name">Last name</label>
+              <input
+                id="patient-last-name"
+                type="text"
+                className="input"
+                value={lastName}
+                onChange={(e) => setLastName(e.target.value)}
+                placeholder="Last name"
+                maxLength={50}
+                required
+              />
             </div>
 
             <div className="form-row">
@@ -293,7 +284,7 @@ export function PublicQueuePage() {
                   className="input"
                   value={age}
                   onChange={(e) => setAge(e.target.value)}
-                  placeholder="0 - 120"
+                  placeholder="0–120"
                   min={0}
                   max={120}
                   step={1}
@@ -309,7 +300,7 @@ export function PublicQueuePage() {
                   className="input"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="10-digit phone"
+                  placeholder="10 digits"
                   maxLength={10}
                   pattern="\d{10}"
                   required
@@ -317,13 +308,13 @@ export function PublicQueuePage() {
               </div>
             </div>
 
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
+            <button type="submit" className="btn btn-primary btn-lg" disabled={submitting}>
               {submitting ? <Loader2 size={16} className="spinner" /> : <Ticket size={16} />}
               <span>{submitting ? 'Getting token...' : 'Get token'}</span>
             </button>
           </form>
         )}
-      </div>
+      </main>
     </div>
   );
 }

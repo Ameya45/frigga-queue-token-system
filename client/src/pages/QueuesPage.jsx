@@ -37,6 +37,18 @@ function formatDuration(seconds) {
   return rem > 0 ? `${mins}m ${rem}s` : `${mins}m`;
 }
 
+function formatWaitTime(createdAt) {
+  if (!createdAt) return '—';
+  const diffMs = Date.now() - new Date(createdAt).getTime();
+  if (Number.isNaN(diffMs) || diffMs < 0) return '0m';
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return '<1m';
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
+}
+
 export function QueuesPage() {
   const [queues, setQueues] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -173,13 +185,13 @@ export function QueuesPage() {
   return (
     <main className="container">
       <div className="page-header">
-        <h1 className="page-title">Your Queues</h1>
+        <h1 className="page-title">Clinic Queues</h1>
       </div>
 
       {queues.length > 0 && (
-        <section className="card summary-card">
-          <div className="summary-top">
-            <h2 className="summary-title">
+        <section className="stats-strip-wrap">
+          <div className="stats-strip-header">
+            <h2 className="stats-strip-title">
               {selectedDate === todayDate ? 'Today' : `Summary (${selectedDate})`}
             </h2>
             <div className="summary-controls">
@@ -209,34 +221,254 @@ export function QueuesPage() {
           </div>
 
           {statsError ? (
-            <div className="alert alert-error">{statsError}</div>
+            <div className="alert alert-error" style={{ margin: '0.6rem 1rem' }}>
+              {statsError}
+            </div>
           ) : (
-            <div className="stats-grid stats-grid-5">
-              <div className="stat-box">
-                <span className="stat-label">Total</span>
-                <span className="stat-value">{stats ? stats.total : '—'}</span>
+            <div className="stats-strip">
+              <div className="stats-strip-item">
+                <span className="stats-strip-label">Total</span>
+                <span className="stats-strip-value">{stats ? stats.total : '—'}</span>
               </div>
-              <div className="stat-box">
-                <span className="stat-label">Done</span>
-                <span className="stat-value">{stats ? stats.done : '—'}</span>
+              <div className="stats-strip-item">
+                <span className="stats-strip-label">Done</span>
+                <span className="stats-strip-value">{stats ? stats.done : '—'}</span>
               </div>
-              <div className="stat-box">
-                <span className="stat-label">Skipped</span>
-                <span className="stat-value">{stats ? stats.skipped : '—'}</span>
+              <div className="stats-strip-item">
+                <span className="stats-strip-label">Skipped</span>
+                <span className="stats-strip-value">{stats ? stats.skipped : '—'}</span>
               </div>
-              <div className="stat-box">
-                <span className="stat-label">Waiting</span>
-                <span className="stat-value">{stats ? stats.waiting : '—'}</span>
+              <div className="stats-strip-item">
+                <span className="stats-strip-label">Waiting</span>
+                <span className="stats-strip-value">{stats ? stats.waiting : '—'}</span>
               </div>
-              <div className="stat-box">
-                <span className="stat-label">Avg Serve</span>
-                <span className="stat-value">
+              <div className="stats-strip-item">
+                <span className="stats-strip-label">Avg serve</span>
+                <span className="stats-strip-value">
                   {stats ? formatDuration(stats.averageServingSeconds) : '—'}
                 </span>
               </div>
             </div>
           )}
         </section>
+      )}
+
+      {error && (
+        <div className="alert alert-error" style={{ marginBottom: '1rem' }}>
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="state-box" style={{ marginBottom: '1.25rem' }}>
+          <Loader2 size={28} className="spinner" />
+          <p>Loading queues...</p>
+        </div>
+      ) : queues.length === 0 ? (
+        <div className="state-box" style={{ marginBottom: '1.25rem' }}>
+          <h3>No queues yet</h3>
+          <p>Create a queue below to share a public check-in link with your patients.</p>
+        </div>
+      ) : (
+        <div className="queue-list" style={{ marginBottom: '1.35rem' }}>
+          {queues.map((queue) => {
+            const publicPath = `/q/${queue.slug}`;
+            const publicUrl = `${window.location.origin}${publicPath}`;
+            const isQueueBusy = busyKey.startsWith(`${queue.slug}:`);
+            const waitingList = queue.waitingList || [];
+            const skippedList = queue.skippedList || [];
+            const hasWaiting = waitingList.length > 0;
+            const hasServing = Boolean(queue.serving);
+            const isOpen = queue.isOpen !== false;
+
+            return (
+              <section key={queue.id || queue.slug} className="queue-workspace">
+                <div className="queue-workspace-header">
+                  <div>
+                    <div className="queue-title-row">
+                      <h2 className="queue-card-title">{queue.name}</h2>
+                      <span className={`badge ${isOpen ? 'badge-open' : 'badge-closed'}`}>
+                        {isOpen ? 'Open' : 'Closed'}
+                      </span>
+                    </div>
+                    <div className="queue-link-row">
+                      <a href={publicPath} target="_blank" rel="noreferrer" className="queue-public-link">
+                        <span>{publicUrl}</span>
+                        <ExternalLink size={13} />
+                      </a>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => copyLink(queue.slug)}
+                        title="Copy public link"
+                      >
+                        {copiedSlug === queue.slug ? <Check size={14} /> : <Copy size={14} />}
+                        <span>{copiedSlug === queue.slug ? 'Copied' : 'Copy'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={isQueueBusy}
+                    title="Open / Close for today"
+                    onClick={() =>
+                      runAction(`${queue.slug}:toggle`, () => queueApi.toggleQueue(queue.slug))
+                    }
+                  >
+                    <span>{isOpen ? 'Close for today' : 'Open for today'}</span>
+                  </button>
+                </div>
+
+                <div className="now-serving-panel">
+                  <div className="now-serving-info">
+                    <div>
+                      <div className="now-serving-kicker">Now serving</div>
+                      <div className="now-serving-number">
+                        {queue.serving ? `#${queue.serving.number}` : '—'}
+                      </div>
+                    </div>
+                    {queue.serving ? (
+                      <div className="now-serving-patient">
+                        <div className="now-serving-name">
+                          {queue.serving.firstName} {queue.serving.lastName}
+                        </div>
+                        <div className="now-serving-meta">
+                          Age {queue.serving.age} · {queue.serving.phone}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="now-serving-patient">
+                        <div className="now-serving-meta">No patient currently being served</div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="now-serving-actions">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-lg"
+                      disabled={isQueueBusy || !isOpen || !hasWaiting}
+                      onClick={() =>
+                        runAction(`${queue.slug}:next`, () => queueApi.nextTicket(queue.slug))
+                      }
+                    >
+                      <StepForward size={18} />
+                      <span>Next</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-lg"
+                      disabled={isQueueBusy || !isOpen || !hasServing}
+                      onClick={() =>
+                        runAction(`${queue.slug}:skip`, () => queueApi.skipTicket(queue.slug))
+                      }
+                    >
+                      <SkipForward size={18} />
+                      <span>Skip</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-lg"
+                      disabled={isQueueBusy || !isOpen || hasWaiting || !hasServing}
+                      onClick={() =>
+                        runAction(`${queue.slug}:done`, () => queueApi.doneTicket(queue.slug))
+                      }
+                    >
+                      <Check size={18} />
+                      <span>Done</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="queue-table-section">
+                  <h3 className="queue-table-heading">Waiting ({waitingList.length})</h3>
+                  {waitingList.length === 0 ? (
+                    <p className="waiting-empty">No patients waiting.</p>
+                  ) : (
+                    <div className="table-wrap">
+                      <table className="queue-table">
+                        <thead>
+                          <tr>
+                            <th>Token</th>
+                            <th>Name</th>
+                            <th>Age</th>
+                            <th>Phone</th>
+                            <th>Wait time</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {waitingList.map((ticket) => (
+                            <tr key={ticket.id || ticket.number}>
+                              <td className="table-token">#{ticket.number}</td>
+                              <td className="table-name">
+                                {ticket.firstName} {ticket.lastName}
+                              </td>
+                              <td>{ticket.age}</td>
+                              <td>{ticket.phone}</td>
+                              <td>{formatWaitTime(ticket.createdAt)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
+                <div className="queue-table-section">
+                  <h3 className="queue-table-heading">Skipped ({skippedList.length})</h3>
+                  {skippedList.length === 0 ? (
+                    <p className="waiting-empty">No skipped tickets.</p>
+                  ) : (
+                    <div className="table-wrap">
+                      <table className="queue-table">
+                        <thead>
+                          <tr>
+                            <th>Token</th>
+                            <th>Name</th>
+                            <th>Age</th>
+                            <th>Phone</th>
+                            <th>Wait time</th>
+                            <th className="table-action-col">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {skippedList.map((ticket) => (
+                            <tr key={ticket.id || ticket.number}>
+                              <td className="table-token">#{ticket.number}</td>
+                              <td className="table-name">
+                                {ticket.firstName} {ticket.lastName}
+                              </td>
+                              <td>{ticket.age}</td>
+                              <td>{ticket.phone}</td>
+                              <td>{formatWaitTime(ticket.createdAt)}</td>
+                              <td className="table-action-col">
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  disabled={isQueueBusy || !isOpen}
+                                  onClick={() =>
+                                    runAction(`${queue.slug}:recall:${ticket.number}`, () =>
+                                      queueApi.recallTicket(queue.slug, ticket.number)
+                                    )
+                                  }
+                                >
+                                  <RotateCcw size={13} />
+                                  <span>Recall</span>
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </section>
+            );
+          })}
+        </div>
       )}
 
       <section className="card queue-create-card">
@@ -289,189 +521,6 @@ export function QueuesPage() {
           </div>
         </form>
       </section>
-
-      {error && (
-        <div className="alert alert-error" style={{ marginBottom: '1rem' }}>
-          {error}
-        </div>
-      )}
-
-      {loading ? (
-        <div className="state-box">
-          <Loader2 size={28} className="spinner" />
-          <p>Loading queues...</p>
-        </div>
-      ) : queues.length === 0 ? (
-        <div className="state-box">
-          <h3>No queues yet</h3>
-          <p>Create a queue above to share a public check-in link with your patients.</p>
-        </div>
-      ) : (
-        <div className="queue-list">
-          {queues.map((queue) => {
-            const publicPath = `/q/${queue.slug}`;
-            const publicUrl = `${window.location.origin}${publicPath}`;
-            const isQueueBusy = busyKey.startsWith(`${queue.slug}:`);
-            const waitingList = queue.waitingList || [];
-            const skippedList = queue.skippedList || [];
-            const hasWaiting = waitingList.length > 0;
-            const hasServing = Boolean(queue.serving);
-            const isOpen = queue.isOpen !== false;
-
-            return (
-              <section key={queue.id || queue.slug} className="card queue-card">
-                <div className="queue-card-header">
-                  <div>
-                    <div className="queue-title-row">
-                      <h2 className="queue-card-title">{queue.name}</h2>
-                      <span className={`badge ${isOpen ? 'badge-open' : 'badge-closed'}`}>
-                        {isOpen ? 'Open' : 'Closed'}
-                      </span>
-                    </div>
-                    <div className="queue-link-row">
-                      <a href={publicPath} target="_blank" rel="noreferrer" className="queue-public-link">
-                        <span>{publicUrl}</span>
-                        <ExternalLink size={13} />
-                      </a>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => copyLink(queue.slug)}
-                        title="Copy public link"
-                      >
-                        {copiedSlug === queue.slug ? <Check size={14} /> : <Copy size={14} />}
-                        <span>{copiedSlug === queue.slug ? 'Copied' : 'Copy'}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    disabled={isQueueBusy}
-                    title="Open / Close for today"
-                    onClick={() =>
-                      runAction(`${queue.slug}:toggle`, () => queueApi.toggleQueue(queue.slug))
-                    }
-                  >
-                    <span>{isOpen ? 'Close for today' : 'Open for today'}</span>
-                  </button>
-                </div>
-
-                <div className="queue-serving-bar">
-                  <div className="stat-box queue-serving-box">
-                    <span className="stat-label">Now Serving</span>
-                    <span className="stat-value">
-                      {queue.serving
-                        ? `#${queue.serving.number} — ${queue.serving.firstName} ${queue.serving.lastName} (${queue.serving.age}, ${queue.serving.phone})`
-                        : 'None'}
-                    </span>
-                  </div>
-
-                  <div className="queue-controls">
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      disabled={isQueueBusy || !isOpen || !hasWaiting}
-                      onClick={() =>
-                        runAction(`${queue.slug}:next`, () => queueApi.nextTicket(queue.slug))
-                      }
-                    >
-                      <StepForward size={15} />
-                      <span>Next</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      disabled={isQueueBusy || !isOpen || !hasServing}
-                      onClick={() =>
-                        runAction(`${queue.slug}:skip`, () => queueApi.skipTicket(queue.slug))
-                      }
-                    >
-                      <SkipForward size={15} />
-                      <span>Skip</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      disabled={isQueueBusy || !isOpen || hasWaiting || !hasServing}
-                      onClick={() =>
-                        runAction(`${queue.slug}:done`, () => queueApi.doneTicket(queue.slug))
-                      }
-                    >
-                      <Check size={15} />
-                      <span>Done</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="waiting-section">
-                  <div className="waiting-header">
-                    <span className="stat-label">Waiting List ({waitingList.length})</span>
-                  </div>
-                  {waitingList.length === 0 ? (
-                    <p className="waiting-empty">No patients waiting.</p>
-                  ) : (
-                    <ul className="waiting-list">
-                      {waitingList.map((ticket) => (
-                        <li key={ticket.id || ticket.number} className="waiting-item">
-                          <div className="waiting-item-info">
-                            <span className="waiting-number">#{ticket.number}</span>
-                            <span className="waiting-name">
-                              {ticket.firstName} {ticket.lastName}
-                            </span>
-                            <span className="waiting-meta">
-                              Age {ticket.age} · {ticket.phone}
-                            </span>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-
-                <div className="waiting-section">
-                  <div className="waiting-header">
-                    <span className="stat-label">Skipped ({skippedList.length})</span>
-                  </div>
-                  {skippedList.length === 0 ? (
-                    <p className="waiting-empty">No skipped tickets.</p>
-                  ) : (
-                    <ul className="waiting-list">
-                      {skippedList.map((ticket) => (
-                        <li key={ticket.id || ticket.number} className="waiting-item waiting-item-row">
-                          <div className="waiting-item-info">
-                            <span className="waiting-number">#{ticket.number}</span>
-                            <span className="waiting-name">
-                              {ticket.firstName} {ticket.lastName}
-                            </span>
-                            <span className="waiting-meta">
-                              Age {ticket.age} · {ticket.phone}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            disabled={isQueueBusy || !isOpen}
-                            onClick={() =>
-                              runAction(`${queue.slug}:recall:${ticket.number}`, () =>
-                                queueApi.recallTicket(queue.slug, ticket.number)
-                              )
-                            }
-                          >
-                            <RotateCcw size={13} />
-                            <span>Recall</span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </section>
-            );
-          })}
-        </div>
-      )}
     </main>
   );
 }
