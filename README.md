@@ -188,7 +188,13 @@ npm test
 
 ## AI Development Experience
 
-TODO
+I used the Code0 (CodeZero) VS Code extension for three activities. The full log is in [docs/code0-log.md](docs/code0-log.md).
+
+1. **Understanding the codebase:** I asked CodeZero to explain the structure and the auth flow. I opened the files it named and confirmed the explanation. It got the test folder path wrong and misread "queue with tokens" as a job queue, so I corrected the design myself.
+2. **Planning the queue system:** CodeZero produced a plan. I found three mistakes (wrong owner filter, an off-by-one ticket number, ticket numbers in routes that don't need them) and had it revise the plan before approving.
+3. **Backend implementation:** CodeZero wrote the models, controller and routes. I verified the atomic ticket numbering and the owner filters in the code and ran the tests (25/25 passing).
+
+CodeZero's free daily request limit ended during the build, so I finished the remaining work with another coding assistant and reviewed it myself.
 
 ---
 
